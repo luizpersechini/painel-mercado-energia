@@ -215,6 +215,46 @@ def newave_resumo(newave: pd.DataFrame) -> pd.DataFrame:
     return larga
 
 
+PERIODOS = [
+    ("1º tri", (1, 2, 3)),
+    ("2º tri", (4, 5, 6)),
+    ("3º tri", (7, 8, 9)),
+    ("4º tri", (10, 11, 12)),
+    ("1º sem", tuple(range(1, 7))),
+    ("2º sem", tuple(range(7, 13))),
+    ("Ano", tuple(range(1, 13))),
+]
+
+
+def newave_periodos(resumo: pd.DataFrame, sub: str, ano: int, pmo=None) -> pd.DataFrame:
+    """PLD esperado da projeção do NEWAVE por trimestre, semestre e ano, com a faixa P10 a P90.
+
+    Média dos meses ponderada pelas horas de cada mês. P10 e P90 são a média dos percentis
+    mensais já limitados a piso e teto, não o percentil da média do período: é faixa aproximada.
+    Devolve vazio se a edição não cobre os 12 meses do ano.
+    """
+    pmo = resumo["pmo"].max() if pmo is None else pmo
+    r = resumo[(resumo["pmo"] == pmo) & (resumo["sub"] == sub) & (resumo["mes"].dt.year == ano)]
+    if r["mes"].dt.month.nunique() < 12:
+        return pd.DataFrame()
+    base = pd.DataFrame(
+        {
+            "mes": r["mes"].dt.month.to_numpy(),
+            "horas": (r["mes"].dt.days_in_month * 24).to_numpy(),
+            "esperado": r["pld_esperado"].to_numpy(),
+            "p10": r["p10"].clip(lower=r["piso"], upper=r["teto"]).to_numpy(),
+            "p90": r["p90"].clip(lower=r["piso"], upper=r["teto"]).to_numpy(),
+        }
+    )
+    linhas = []
+    for nome, meses in PERIODOS:
+        g = base[base["mes"].isin(meses)]
+        linhas.append(
+            {"periodo": nome, **{c: float((g[c] * g["horas"]).sum() / g["horas"].sum()) for c in ("esperado", "p10", "p90")}}
+        )
+    return pd.DataFrame(linhas)
+
+
 # ---------------------------------------------------------------- custo all-in
 
 
