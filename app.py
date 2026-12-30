@@ -340,58 +340,33 @@ with aba_resumo:
         delta_color="off",
     )
 
-    if (config.DADOS / "newave.parquet").exists():
-        nw_r = projecao_newave((config.DADOS / "newave.parquet").stat().st_mtime)
-        edicoes_r = sorted(pd.Timestamp(e) for e in nw_r["pmo"].unique())
-        edicao_r = edicoes_r[-1]
-        # primeiro ano inteiro que a edição cobre
-        ano_proj = edicao_r.year if edicao_r.month == 1 else edicao_r.year + 1
-        per = analise.newave_periodos(nw_r, FOCO, ano_proj)
-        if not per.empty:
-            st.markdown(
-                f"##### Preço do {config.SUBS[FOCO]} em {ano_proj}: projeção do modelo oficial (R$/MWh)"
+    mercado = None if config.RESERVADO else dados("dcide")
+    if mercado is not None and not mercado.empty:
+        dia_ref = pd.Timestamp(mercado["data"].max())
+        ref = mercado[mercado["data"] == dia_ref].set_index(["fonte", "prazo"])
+        ini_tri, fim_tri = dia_ref + pd.DateOffset(months=1), dia_ref + pd.DateOffset(months=3)
+        prazos = {
+            "Trimestre": f"{mes_ano(ini_tri).split('/')[0] if ini_tri.year == fim_tri.year else mes_ano(ini_tri)} a {mes_ano(fim_tri)}",
+            "Longo Prazo": f"{dia_ref.year + 1} a {dia_ref.year + 4}",
+        }
+        cartoes = [(f, pz) for f in ("Convencional", "Incentivada 50%") for pz in prazos if (f, pz) in ref.index]
+        if cartoes:
+            st.markdown("##### Preço de mercado: índices da Dcide, referência Sudeste (R$/MWh)")
+            c = st.columns(4)
+            for i, (fonte, prazo) in enumerate(cartoes):
+                linha = ref.loc[(fonte, prazo)]
+                c[i].metric(
+                    f"{fonte}, {prazos[prazo]}",
+                    reais(linha["valor"]),
+                    num(linha["var_semana_pct"], 2, sufixo="% na semana"),
+                    delta_color="inverse",
+                )
+            st.caption(
+                f"Índices que a Dcide publica sem login, de {dia_ref:%d/%m/%Y}: preço médio de contratos para os três meses "
+                "seguintes e para os quatro anos seguintes, com entrega no Sudeste/Centro-Oeste. O preço de mercado do "
+                f"{config.SUBS[FOCO]} e os produtos por trimestre, semestre e ano só são divulgados a assinantes da Dcide ou "
+                "da BBCE Curva Forward; com esse acesso, este bloco passa a mostrá-los."
             )
-            piso_proj = limites(ano_proj)[0]
-            linhas_per = list(per.itertuples())
-            for grupo in (linhas_per[:4], linhas_per[4:]):  # trimestres; depois semestres e ano
-                c = st.columns(4)
-                for i, linha in enumerate(grupo):
-                    c[i].metric(
-                        f"{linha.periodo} de {ano_proj}" if linha.periodo != "Ano" else f"Ano de {ano_proj}",
-                        reais(linha.esperado),
-                        "piso em 90% dos cenários"
-                        if linha.p90 <= piso_proj + 0.5
-                        else f"faixa {num(linha.p10, 0)} a {num(linha.p90, 0)}",
-                        delta_color="off",
-                        delta_arrow="off",
-                    )
-            texto_proj = (
-                f"PLD médio esperado para o {config.SUBS[FOCO]} segundo o modelo de operação do ONS (NEWAVE, edição de "
-                f"{mes_ano(edicao_r)}), já limitado ao piso ({reais(piso_proj)}) e ao teto do PLD de {ano_proj}. É projeção de "
-                "preço de curto prazo, não preço de contrato. A faixa vai do cenário P10 ao P90 e é aproximada."
-            )
-            if len(edicoes_r) > 1:
-                antes = analise.newave_periodos(nw_r, FOCO, ano_proj, pmo=edicoes_r[-2])
-                if not antes.empty:
-                    texto_proj += (
-                        f" Na edição de {mes_ano(edicoes_r[-2])} o ano saía a "
-                        f"{reais(antes.iloc[-1]['esperado'])}; agora, a {reais(per.iloc[-1]['esperado'])}."
-                    )
-            mercado = None if config.RESERVADO else dados("dcide")
-            if mercado is not None and not mercado.empty:
-                ref = mercado[(mercado["data"] == mercado["data"].max()) & (mercado["fonte"] == "Convencional")]
-                valores = ref.set_index("prazo")["valor"]
-                dia_ref = pd.Timestamp(ref["data"].max())
-                ini, fim = dia_ref + pd.DateOffset(months=1), dia_ref + pd.DateOffset(months=3)
-                if {"Trimestre", "Longo Prazo"} <= set(valores.index):
-                    texto_proj += (
-                        f" Referência de mercado (Dcide, Sudeste, energia convencional, em {dia_ref:%d/%m}): "
-                        f"{reais(valores['Trimestre'])} para {mes_ano(ini).split('/')[0] if ini.year == fim.year else mes_ano(ini)} a "
-                        f"{mes_ano(fim)} e {reais(valores['Longo Prazo'])} "
-                        f"para {dia_ref.year + 1} a {dia_ref.year + 4}. Preço de mercado do {config.SUBS[FOCO]} por "
-                        "trimestre depende de acesso pago à Dcide ou à BBCE."
-                    )
-            st.caption(texto_proj)
 
     st.markdown("##### Alertas")
     avisos = [texto for _, texto in analise.alertas_mercado(horario, diario, ear, hoje)]
