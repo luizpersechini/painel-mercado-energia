@@ -83,7 +83,9 @@ NOAA_ONI = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 ESTATICO = os.environ.get("PAINEL_ESTATICO") == "1"
 # Coleta em servidor que a CCEE recusa (GitHub): as fontes da CCEE chegam prontas de outra máquina.
 SEM_CCEE = os.environ.get("PAINEL_SEM_CCEE") == "1"
-SITE_EMPRESA = False
+# Versão para a web: a posição da empresa na CCEE e os índices da Dcide só entram com PAINEL_SITE_COMPLETO=1.
+SITE_COMPLETO = os.environ.get("PAINEL_SITE_COMPLETO") == "1"
+RESERVADO = ESTATICO and not SITE_COMPLETO
 # Nome empresarial no cadastro de cargas da CCEE, para a aba CCEE mostrar a posição da empresa.
 # Fica no arquivo .env (PAINEL_EMPRESA_CCEE), fora do código.
 EMPRESA_CCEE = os.environ.get("PAINEL_EMPRESA_CCEE", "").strip().upper()

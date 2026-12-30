@@ -23,6 +23,8 @@ jobs:
       url: ${{ steps.pagina.outputs.page_url }}
     env:
       PAINEL_SEM_CCEE: "1" # a CCEE recusa os servidores do GitHub; os dados dela vêm do pacote abaixo
+      PAINEL_SITE_COMPLETO: "1" # página com a posição da empresa na CCEE e os índices da Dcide
+      PAINEL_EMPRESA_CCEE: ${{ vars.PAINEL_EMPRESA_CCEE }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7

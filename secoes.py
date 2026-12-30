@@ -701,7 +701,7 @@ def _submercados(dados, grafico) -> None:
 
 
 def ccee(dados, grafico, tabela) -> None:
-    if not config.ESTATICO or config.SITE_EMPRESA:  # a posição da empresa só vai ao site público se liberada em config.py
+    if not config.RESERVADO:
         _empresa(dados, grafico, tabela)
         st.divider()
     _contratos(dados, grafico, tabela)

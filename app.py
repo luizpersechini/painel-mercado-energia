@@ -1125,9 +1125,7 @@ with aba_curva:
         )
 
     st.markdown("##### Curva forward de mercado")
-    dcide = (
-        None if config.ESTATICO else dados("dcide")
-    )  # consulta interna: fora do site público
+    dcide = None if config.RESERVADO else dados("dcide")
     if dcide is None or dcide.empty:
         st.info(
             "Índices da curva forward da Dcide: disponíveis só no painel interno. A curva completa por submercado depende de "
@@ -1453,7 +1451,7 @@ with aba_fontes:
     st.markdown("##### Estado das fontes")
     linhas = []
     for nome in coleta.FONTES:
-        if config.ESTATICO and nome == "dcide":  # consulta interna
+        if config.RESERVADO and nome == "dcide":
             continue
         info = status.get(nome)
         if not info:

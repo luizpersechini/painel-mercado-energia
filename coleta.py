@@ -1316,25 +1316,33 @@ FONTES_CCEE = {"pld", "encargos", "mve", "contraparte", "mre", "consumo_ramo", "
 ARQUIVOS_CCEE = ["pld", "encargos", "mve", "alavancagem", "desligamentos", "descumprimentos", "mre", "consumo_ramo", "pld_sombra",
                  "comercializadoras", *_MERCADO]
 STATUS_CCEE = config.DADOS / "status_ccee.json"
+# Com o site completo (config.SITE_COMPLETO) vão junto a posição dos agentes e os índices da Dcide.
+FONTES_COMPLETO = {"dcide"}
+ARQUIVOS_COMPLETO = ["cargas", "consumo_uf", "posicao", "dcide", "modulacao"]
+
+
+def _fontes_enviadas() -> set:
+    return FONTES_CCEE | (FONTES_COMPLETO if config.SITE_COMPLETO else set())
 
 
 def empacotar_ccee(destino: str) -> None:
-    """Grava em `destino` (.tar.gz) os dados da CCEE desta máquina, para o site público.
+    """Grava em `destino` (.tar.gz) os dados desta máquina que o GitHub não coleta, para o site.
 
-    As linhas da empresa indicada em PAINEL_EMPRESA_CCEE não entram: a posição dela fica só no painel interno.
+    Sem o site completo, as linhas da empresa indicada em PAINEL_EMPRESA_CCEE não entram.
     """
     import tarfile
     import tempfile
     from pathlib import Path
 
-    estado = {nome: info for nome, info in ler_status().items() if nome in FONTES_CCEE}
+    estado = {nome: info for nome, info in ler_status().items() if nome in _fontes_enviadas()}
+    arquivos = ARQUIVOS_CCEE + (ARQUIVOS_COMPLETO if config.SITE_COMPLETO else [])
     with tempfile.TemporaryDirectory() as pasta, tarfile.open(destino, "w:gz") as pacote:
         resumo = Path(pasta) / STATUS_CCEE.name
         resumo.write_text(json.dumps(estado, ensure_ascii=False, indent=1), encoding="utf-8")
         pacote.add(resumo, arcname=resumo.name)
-        for nome in ARQUIVOS_CCEE:
+        for nome in arquivos:
             dados = pd.read_parquet(config.DADOS / f"{nome}.parquet")
-            if config.EMPRESA_CCEE:
+            if config.EMPRESA_CCEE and not config.SITE_COMPLETO:
                 texto = dados.select_dtypes(include=["object", "string"])
                 da_empresa = pd.Series(False, index=dados.index)
                 for coluna in texto:
@@ -1431,7 +1439,7 @@ def coletar(fontes: list[str] | None = None, log=print) -> dict:
         if config.SEM_CCEE and STATUS_CCEE.exists():
             status.update(json.loads(STATUS_CCEE.read_text(encoding="utf-8")))
         for nome in fontes or list(FONTES):
-            if config.SEM_CCEE and nome in FONTES_CCEE:
+            if config.SEM_CCEE and nome in _fontes_enviadas():
                 continue
             inicio = time.time()
             try:

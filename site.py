@@ -1,8 +1,8 @@
 """Versão estática do painel, para hospedar como página simples (GitHub Pages).
 
 Executa app.py trocando o Streamlit por um substituto que escreve HTML: o conteúdo e os
-cálculos são os mesmos do painel, e os seletores ficam na opção padrão. O que é só para
-consulta interna (posição da empresa, índices da Dcide) fica fora: ver config.ESTATICO.
+cálculos são os mesmos do painel, e os seletores ficam na opção padrão. A posição da empresa
+e os índices da Dcide só entram com PAINEL_SITE_COMPLETO=1: ver config.RESERVADO.
 
 Uso: python site.py [pasta de destino]   (padrão: site/)
 """
