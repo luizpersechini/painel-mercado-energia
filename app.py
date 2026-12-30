@@ -23,6 +23,28 @@ from analise import limites, mes_ano, num, reais
 
 st.set_page_config(page_title="Mercado livre de energia · Nordeste", layout="wide")
 
+# Aparência: abas em botão, presas no topo; indicadores em cartão; menos espaço acima do título.
+ESTILO = """<style>
+[data-testid="stMainBlockContainer"]{padding-top:4.5rem;padding-bottom:4rem}
+[data-testid="stAppDeployButton"]{display:none}
+h1{font-size:1.9rem!important;padding:0 0 .25rem!important}
+[data-testid="stTabs"] [role="tablist"]{position:sticky;top:3.75rem;z-index:50;gap:6px;padding:8px 2px;background:#fff;border-bottom:1px solid #e5e7eb}
+[data-testid="stTab"]{height:auto;padding:7px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff}
+[data-testid="stTab"] p{font-size:15px;font-weight:600;color:#374151}
+[data-testid="stTab"]:hover{background:#fff7ed;border-color:#fdba74}
+[data-testid="stTab"][aria-selected="true"]{background:#c2410c;border-color:#c2410c}
+[data-testid="stTab"][aria-selected="true"] p{color:#fff}
+[data-testid="stMetric"]{height:100%;padding:10px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff}
+[data-testid="stTabPanel"]>[data-testid="stVerticalBlock"]>[data-testid="stElementContainer"]:has(h5),
+[data-testid="stTabPanel"]>[data-testid="stVerticalBlock"]>[data-testid="stLayoutWrapper"]:has([data-testid="stColumn"] h5){margin-top:.9rem;padding-top:1.1rem;border-top:1px solid #e5e7eb}
+[data-testid="stTabPanel"]>[data-testid="stVerticalBlock"]>:first-child,
+[data-testid="stTabPanel"]>[data-testid="stVerticalBlock"]>[data-testid="stElementContainer"]:first-child:not(:has(h5))+*{margin-top:0!important;padding-top:0!important;border-top:0!important}
+[data-testid="stTabPanel"]>[data-testid="stVerticalBlock"]>[data-testid="stElementContainer"]:has(hr){display:none}
+[data-testid="stColumn"] h5{font-size:1.05rem}
+</style>"""
+if not config.ESTATICO:
+    st.html(ESTILO)
+
 FOCO, REF = config.FOCO, config.REFERENCIA
 MESES = analise.MESES
 
@@ -172,7 +194,10 @@ def preco_dia(sub: str, dia: pd.Timestamp) -> float:
 
 def atraso_fontes() -> list[tuple[str, str]]:
     """Fontes com erro, bloqueio ou último dado além da tolerância."""
-    return [(rotulo, msg) for _, rotulo, msg in analise.fontes_com_problema(status, coleta.ROTULOS, hoje)]
+    return [
+        (rotulo, msg)
+        for _, rotulo, msg in analise.fontes_com_problema(status, coleta.ROTULOS, hoje)
+    ]
 
 
 # ---------------------------------------------------------------- cabeçalho
@@ -202,9 +227,11 @@ aba_resumo, aba_curto, aba_fund, aba_curva, aba_reg, aba_ccee, aba_fontes = st.t
         "Fundamentos",
         "Curva forward",
         "Regulatório e custos",
-        "CCEE",
-        "Fontes",
-    ]
+        "Contratos e liquidação",
+        "Fontes de dados",
+    ],
+    key="aba",
+    bind="query-params",  # a aba aberta vai para o endereço (?aba=...) e sobrevive ao recarregar
 )
 
 
@@ -405,10 +432,22 @@ with aba_curto:
     dessem = dados("dessem")
     with esquerda:
         alvo, anterior = ultimo_dia, ultimo_dia - pd.Timedelta(days=1)
-        quando = "amanhã" if alvo > hoje else "hoje" if alvo == hoje else "último dia publicado"
-        st.markdown(f"**PLD por hora em {alvo:%d/%m} ({quando}) contra {anterior:%d/%m}, R$/MWh**")
+        quando = (
+            "amanhã"
+            if alvo > hoje
+            else "hoje"
+            if alvo == hoje
+            else "último dia publicado"
+        )
+        st.markdown(
+            f"**PLD por hora em {alvo:%d/%m} ({quando}) contra {anterior:%d/%m}, R$/MWh**"
+        )
         fig = go.Figure()
-        for sub, dia, traco in ((FOCO, anterior, "dot"), (REF, alvo, "solid"), (FOCO, alvo, "solid")):
+        for sub, dia, traco in (
+            (FOCO, anterior, "dot"),
+            (REF, alvo, "solid"),
+            (FOCO, alvo, "solid"),
+        ):
             d = horario[(horario["sub"] == sub) & (horario["dia"] == dia)]
             fig.add_trace(
                 go.Scatter(
@@ -417,7 +456,11 @@ with aba_curto:
                     name=f"{config.SUBS[sub]}, {dia:%d/%m}",
                     mode="lines",
                     line_shape="hv",
-                    line=dict(color=config.CORES[sub], dash=traco, width=2.4 if traco == "solid" and sub == FOCO else 1.5),
+                    line=dict(
+                        color=config.CORES[sub],
+                        dash=traco,
+                        width=2.4 if traco == "solid" and sub == FOCO else 1.5,
+                    ),
                 )
             )
         fig.update_xaxes(dtick=3, ticksuffix="h")
@@ -442,14 +485,23 @@ with aba_curto:
             ):
                 fig.add_trace(
                     go.Scatter(
-                        x=d["instante"], y=d[coluna], name=nome, mode="lines", stackgroup="geracao",
-                        line=dict(width=0.5, color=cor), hovertemplate="%{y:,.0f}",
+                        x=d["instante"],
+                        y=d[coluna],
+                        name=nome,
+                        mode="lines",
+                        stackgroup="geracao",
+                        line=dict(width=0.5, color=cor),
+                        hovertemplate="%{y:,.0f}",
                     )
                 )
             fig.add_trace(
                 go.Scatter(
-                    x=d["instante"], y=d["demanda"], name="Demanda", mode="lines",
-                    line=dict(color="#111827", width=2), hovertemplate="%{y:,.0f}",
+                    x=d["instante"],
+                    y=d["demanda"],
+                    name="Demanda",
+                    mode="lines",
+                    line=dict(color="#111827", width=2),
+                    hovertemplate="%{y:,.0f}",
                 )
             )
             fig.update_xaxes(tickformat="%Hh")
@@ -472,7 +524,11 @@ with aba_curto:
         delta_arrow="off",
     )
     c[2].metric(
-        "Horas que faltam no mês", num(f["faltam"], 0), f"de {f['total']}", delta_color="off", delta_arrow="off"
+        "Horas que faltam no mês",
+        num(f["faltam"], 0),
+        f"de {f['total']}",
+        delta_color="off",
+        delta_arrow="off",
     )
     c[3].metric(
         "Preço usado nas horas que faltam",
@@ -493,7 +549,12 @@ with aba_curto:
         for coluna, rotulo, atual, base in (
             (c[0], "Demanda", d["demanda"].mean(), antes["demanda"].mean()),
             (c[1], "Eólica", d["eolica"].mean(), antes["eolica"].mean()),
-            (c[2], "Solar", (d["solar"] + d["mmgd"]).mean(), (antes["solar"] + antes["mmgd"]).mean()),
+            (
+                c[2],
+                "Solar",
+                (d["solar"] + d["mmgd"]).mean(),
+                (antes["solar"] + antes["mmgd"]).mean(),
+            ),
             (c[3], "Demanda líquida", liquida(d), liquida(antes)),
         ):
             coluna.metric(
@@ -551,7 +612,9 @@ with aba_curto:
             "Custo marginal da semana operativa calculado pelo ONS, sem piso nem teto."
         )
 
-    st.markdown(f"##### {config.SUBS[FOCO]}: preço por hora do dia e por perfil de consumo")
+    st.markdown(
+        f"##### {config.SUBS[FOCO]}: preço por hora do dia e por perfil de consumo"
+    )
     janela = st.radio(
         "Janela do perfil",
         [30, 90, 365],
@@ -572,8 +635,12 @@ with aba_curto:
             if coluna in por_tipo:
                 fig.add_trace(
                     go.Scatter(
-                        x=por_tipo.index, y=por_tipo[coluna], name=coluna, mode="lines",
-                        line=dict(color=cor, dash=traco, width=2.2), hovertemplate="%{y:.2f}",
+                        x=por_tipo.index,
+                        y=por_tipo[coluna],
+                        name=coluna,
+                        mode="lines",
+                        line=dict(color=cor, dash=traco, width=2.2),
+                        hovertemplate="%{y:.2f}",
                     )
                 )
         fig.update_xaxes(dtick=3, ticksuffix="h")
@@ -586,7 +653,10 @@ with aba_curto:
                 {
                     "Perfil de consumo": por_perfil.index,
                     "R$/MWh": [num(v) for v in por_perfil],
-                    "Contra constante": [num(100 * (v / constante - 1), 1, sufixo="%") for v in por_perfil],
+                    "Contra constante": [
+                        num(100 * (v / constante - 1), 1, sufixo="%")
+                        for v in por_perfil
+                    ],
                 }
             )
         )
@@ -895,9 +965,19 @@ with aba_curva:
     else:
         nw = projecao_newave((config.DADOS / "newave.parquet").stat().st_mtime)
         c1, c2 = st.columns([1, 2])
-        sub_nw = c1.radio("Submercado", [FOCO, REF], horizontal=True, format_func=config.SUBS.get, key="sub_newave")
+        sub_nw = c1.radio(
+            "Submercado",
+            [FOCO, REF],
+            horizontal=True,
+            format_func=config.SUBS.get,
+            key="sub_newave",
+        )
         edicoes = sorted(nw["pmo"].unique(), reverse=True)
-        pmo = c2.selectbox("Edição do programa mensal (PMO)", edicoes, format_func=lambda d: mes_ano(pd.Timestamp(d)))
+        pmo = c2.selectbox(
+            "Edição do programa mensal (PMO)",
+            edicoes,
+            format_func=lambda d: mes_ano(pd.Timestamp(d)),
+        )
         r = nw[(nw["pmo"] == pmo) & (nw["sub"] == sub_nw)].sort_values("mes")
         cor_nw = config.CORES[sub_nw]
 
@@ -905,34 +985,63 @@ with aba_curva:
             return r[coluna].clip(lower=r["piso"], upper=r["teto"])
 
         fig = go.Figure()
-        for alto, baixo, alfa, nome in (("p90", "p10", 0.12, "Entre P10 e P90"), ("p75", "p25", 0.22, "Entre P25 e P75")):
+        for alto, baixo, alfa, nome in (
+            ("p90", "p10", 0.12, "Entre P10 e P90"),
+            ("p75", "p25", 0.22, "Entre P25 e P75"),
+        ):
             fig.add_trace(
-                go.Scatter(x=r["mes"], y=no_pld(alto), mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip")
+                go.Scatter(
+                    x=r["mes"],
+                    y=no_pld(alto),
+                    mode="lines",
+                    line=dict(width=0),
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
             )
             fig.add_trace(
                 go.Scatter(
-                    x=r["mes"], y=no_pld(baixo), name=nome, mode="lines", line=dict(width=0),
-                    fill="tonexty", fillcolor=transparente(cor_nw, alfa), hoverinfo="skip",
+                    x=r["mes"],
+                    y=no_pld(baixo),
+                    name=nome,
+                    mode="lines",
+                    line=dict(width=0),
+                    fill="tonexty",
+                    fillcolor=transparente(cor_nw, alfa),
+                    hoverinfo="skip",
                 )
             )
         fig.add_trace(
             go.Scatter(
-                x=r["mes"], y=no_pld("median"), name="Mediana", mode="lines",
-                line=dict(color=cor_nw, width=1.4, dash="dash"), hovertemplate="%{y:.0f}",
+                x=r["mes"],
+                y=no_pld("median"),
+                name="Mediana",
+                mode="lines",
+                line=dict(color=cor_nw, width=1.4, dash="dash"),
+                hovertemplate="%{y:.0f}",
             )
         )
         fig.add_trace(
             go.Scatter(
-                x=r["mes"], y=r["pld_esperado"], name="PLD esperado", mode="lines",
-                line=dict(color=cor_nw, width=2.6), hovertemplate="%{y:.0f}",
+                x=r["mes"],
+                y=r["pld_esperado"],
+                name="PLD esperado",
+                mode="lines",
+                line=dict(color=cor_nw, width=2.6),
+                hovertemplate="%{y:.0f}",
             )
         )
         anteriores = [e for e in edicoes if e < pmo]
         if anteriores:
-            ant = nw[(nw["pmo"] == anteriores[0]) & (nw["sub"] == sub_nw)].sort_values("mes")
+            ant = nw[(nw["pmo"] == anteriores[0]) & (nw["sub"] == sub_nw)].sort_values(
+                "mes"
+            )
             fig.add_trace(
                 go.Scatter(
-                    x=ant["mes"], y=ant["pld_esperado"], mode="lines", hovertemplate="%{y:.0f}",
+                    x=ant["mes"],
+                    y=ant["pld_esperado"],
+                    mode="lines",
+                    hovertemplate="%{y:.0f}",
                     name=f"PLD esperado na edição de {mes_ano(pd.Timestamp(anteriores[0]))}",
                     line=dict(color="#64748B", width=1.4, dash="dot"),
                 )
@@ -941,16 +1050,27 @@ with aba_curva:
         grafico(fig, altura=380, eixo_y="R$/MWh")
 
         anual = (
-            r.assign(ano=r["mes"].dt.year, mediana=no_pld("median"), p10=no_pld("p10"), p90=no_pld("p90"))
+            r.assign(
+                ano=r["mes"].dt.year,
+                mediana=no_pld("median"),
+                p10=no_pld("p10"),
+                p90=no_pld("p90"),
+            )
             .groupby("ano")
-            .agg(meses=("mes", "size"), esperado=("pld_esperado", "mean"), mediana=("mediana", "mean"),
-                 p10=("p10", "mean"), p90=("p90", "mean"))
+            .agg(
+                meses=("mes", "size"),
+                esperado=("pld_esperado", "mean"),
+                mediana=("mediana", "mean"),
+                p10=("p10", "mean"),
+                p90=("p90", "mean"),
+            )
             .reset_index()
         )
         tabela(
             pd.DataFrame(
                 {
-                    "Ano": anual["ano"].astype(str) + [f" ({m} meses)" if m < 12 else "" for m in anual["meses"]],
+                    "Ano": anual["ano"].astype(str)
+                    + [f" ({m} meses)" if m < 12 else "" for m in anual["meses"]],
                     "PLD esperado": [num(v, 0) for v in anual["esperado"]],
                     "Mediana": [num(v, 0) for v in anual["mediana"]],
                     "P10": [num(v, 0) for v in anual["p10"]],
@@ -970,9 +1090,9 @@ with aba_curva:
     if mve is None:
         st.info("Resultados do MVE ainda não coletados.")
     else:
-        recente = mve[mve["processamento"] >= hoje - pd.DateOffset(months=24)].sort_values(
-            ["processamento", "inicio"], ascending=False
-        )
+        recente = mve[
+            mve["processamento"] >= hoje - pd.DateOffset(months=24)
+        ].sort_values(["processamento", "inicio"], ascending=False)
         tabela(
             pd.DataFrame(
                 {
@@ -980,8 +1100,12 @@ with aba_curva:
                     "Submercado": recente["sub"].map(config.SUBS),
                     "Início": recente["inicio"].dt.strftime("%m/%Y"),
                     "Vigência": recente["vigencia"],
-                    "Energia": recente["tipo_energia"].str.replace("Energia ", "", regex=False),
-                    "Preço": recente["modalidade"].map({"Fixo": "Fixo", "Spread": "PLD mais spread"}),
+                    "Energia": recente["tipo_energia"].str.replace(
+                        "Energia ", "", regex=False
+                    ),
+                    "Preço": recente["modalidade"].map(
+                        {"Fixo": "Fixo", "Spread": "PLD mais spread"}
+                    ),
                     "R$/MWh": [num(v) for v in recente["preco"]],
                     "MWmed": [num(v, 1) for v in recente["mwmed"]],
                 }
@@ -991,12 +1115,18 @@ with aba_curva:
         st.caption(
             f"Produtos com negócio nos últimos 24 meses, com o preço marginal de fechamento. "
             f"Último negócio no {FOCO}: "
-            + (f"{mes_ano(no_foco['processamento'].max())}." if len(no_foco) else "nenhum desde 2019.")
+            + (
+                f"{mes_ano(no_foco['processamento'].max())}."
+                if len(no_foco)
+                else "nenhum desde 2019."
+            )
             + " O mecanismo tem pouca liquidez e serve só como referência pontual."
         )
 
     st.markdown("##### Curva forward de mercado")
-    dcide = None if config.ESTATICO else dados("dcide")  # consulta interna: fora do site público
+    dcide = (
+        None if config.ESTATICO else dados("dcide")
+    )  # consulta interna: fora do site público
     if dcide is None or dcide.empty:
         st.info(
             "Índices da curva forward da Dcide: disponíveis só no painel interno. A curva completa por submercado depende de "
@@ -1038,7 +1168,9 @@ with aba_curva:
         mod = dados("modulacao")
         if mod is not None and not mod.empty:
             m = mod[mod["data"] == mod["data"].max()]
-            st.markdown(f"###### Prêmio de modulação por fonte, {m['data'].iloc[0]:%m/%Y} (R$/MWh, Dcide)")
+            st.markdown(
+                f"###### Prêmio de modulação por fonte, {m['data'].iloc[0]:%m/%Y} (R$/MWh, Dcide)"
+            )
             tabela(
                 pd.DataFrame(
                     {
@@ -1119,17 +1251,32 @@ with aba_reg:
         with esquerda:
             fig = go.Figure()
             fig.add_trace(
-                go.Bar(x=e["mes"], y=e["eer_rs_mwh"], name="Energia de reserva (EER)", marker_color="#0F766E",
-                       hovertemplate="%{y:.2f}")
+                go.Bar(
+                    x=e["mes"],
+                    y=e["eer_rs_mwh"],
+                    name="Energia de reserva (EER)",
+                    marker_color="#0F766E",
+                    hovertemplate="%{y:.2f}",
+                )
             )
             fig.add_trace(
-                go.Bar(x=e["mes"], y=e["ess_pago_rs_mwh"], name="Serviços do sistema pago (ESS)",
-                       marker_color="#B45309", hovertemplate="%{y:.2f}")
+                go.Bar(
+                    x=e["mes"],
+                    y=e["ess_pago_rs_mwh"],
+                    name="Serviços do sistema pago (ESS)",
+                    marker_color="#B45309",
+                    hovertemplate="%{y:.2f}",
+                )
             )
             fig.add_trace(
-                go.Scatter(x=e["mes"], y=e["ess_apurado_rs_mwh"], name="ESS apurado, antes do alívio",
-                           mode="lines+markers", line=dict(color="#64748B", dash="dot", width=1.5),
-                           hovertemplate="%{y:.2f}")
+                go.Scatter(
+                    x=e["mes"],
+                    y=e["ess_apurado_rs_mwh"],
+                    name="ESS apurado, antes do alívio",
+                    mode="lines+markers",
+                    line=dict(color="#64748B", dash="dot", width=1.5),
+                    hovertemplate="%{y:.2f}",
+                )
             )
             fig.update_layout(barmode="stack")
             fig.update_xaxes(tickformat="%m/%y")
@@ -1143,7 +1290,9 @@ with aba_reg:
                         "EER": [num(v) for v in q["eer_rs_mwh"]],
                         "ESS pago": [num(v) for v in q["ess_pago_rs_mwh"]],
                         "ESS apurado": [num(v) for v in q["ess_apurado_rs_mwh"]],
-                        "Perdas": [num(v, 2, sufixo="%") for v in q["perda_consumo_pct"]],
+                        "Perdas": [
+                            num(v, 2, sufixo="%") for v in q["perda_consumo_pct"]
+                        ],
                     }
                 ),
                 height=320,
@@ -1161,7 +1310,10 @@ with aba_reg:
 
         if tusd is not None:
             st.markdown("##### Custo all-in de referência (R$/MWh, sem impostos)")
-            generica = tusd[(tusd["detalhe"] == "Não se aplica") & (tusd["acessante"] == "Não se aplica")]
+            generica = tusd[
+                (tusd["detalhe"] == "Não se aplica")
+                & (tusd["acessante"] == "Não se aplica")
+            ]
             subgrupos = sorted(generica["subgrupo"].unique())
             media12 = horario[
                 (horario["sub"] == FOCO)
@@ -1172,26 +1324,45 @@ with aba_reg:
             subgrupo = c[0].selectbox(
                 "Subgrupo tarifário",
                 subgrupos,
-                index=subgrupos.index(config.CUSTO_SUBGRUPO) if config.CUSTO_SUBGRUPO in subgrupos else 0,
+                index=subgrupos.index(config.CUSTO_SUBGRUPO)
+                if config.CUSTO_SUBGRUPO in subgrupos
+                else 0,
             )
-            modalidades = sorted(generica.loc[generica["subgrupo"] == subgrupo, "modalidade"].unique())
+            modalidades = sorted(
+                generica.loc[generica["subgrupo"] == subgrupo, "modalidade"].unique()
+            )
             modalidade = c[1].selectbox(
                 "Modalidade",
                 modalidades,
-                index=modalidades.index(config.CUSTO_MODALIDADE) if config.CUSTO_MODALIDADE in modalidades else 0,
+                index=modalidades.index(config.CUSTO_MODALIDADE)
+                if config.CUSTO_MODALIDADE in modalidades
+                else 0,
             )
-            fator_carga = c[2].slider("Fator de carga", 0.30, 1.00, config.CUSTO_FATOR_CARGA, 0.05)
-            parcela_ponta = c[3].slider("Consumo na ponta", 0.00, 0.30, config.CUSTO_PARCELA_PONTA, 0.01)
+            fator_carga = c[2].slider(
+                "Fator de carga", 0.30, 1.00, config.CUSTO_FATOR_CARGA, 0.05
+            )
+            parcela_ponta = c[3].slider(
+                "Consumo na ponta", 0.00, 0.30, config.CUSTO_PARCELA_PONTA, 0.01
+            )
             preco_energia = c[4].number_input(
-                "Preço da energia (R$/MWh)", min_value=0.0, value=round(float(media12), 2), step=5.0
+                "Preço da energia (R$/MWh)",
+                min_value=0.0,
+                value=round(float(media12), 2),
+                step=5.0,
             )
-            uso = analise.tarifa_uso(tusd, subgrupo, modalidade, fator_carga, parcela_ponta)
+            uso = analise.tarifa_uso(
+                tusd, subgrupo, modalidade, fator_carga, parcela_ponta
+            )
             perda = u12["perda_consumo_pct"].mean()
             componentes = [
                 ("Energia", preco_energia, config.CORES[FOCO]),
                 ("Perdas da Rede Básica", preco_energia * perda / 100, "#FDBA74"),
                 ("Energia de reserva (EER)", u12["eer_rs_mwh"].mean(), "#0F766E"),
-                ("Serviços do sistema (ESS pago)", u12["ess_pago_rs_mwh"].mean(), "#B45309"),
+                (
+                    "Serviços do sistema (ESS pago)",
+                    u12["ess_pago_rs_mwh"].mean(),
+                    "#B45309",
+                ),
                 ("TUSD, parcela de energia", uso["energia"], "#1D4ED8"),
                 ("TUSD, parcela de demanda", uso["demanda"], "#93C5FD"),
             ]
@@ -1201,8 +1372,14 @@ with aba_reg:
                 fig = go.Figure()
                 for nome, valor, cor in componentes:
                     fig.add_trace(
-                        go.Bar(y=["Custo"], x=[valor], name=nome, orientation="h", marker_color=cor,
-                               hovertemplate=f"{nome}: R$ %{{x:.2f}}<extra></extra>")
+                        go.Bar(
+                            y=["Custo"],
+                            x=[valor],
+                            name=nome,
+                            orientation="h",
+                            marker_color=cor,
+                            hovertemplate=f"{nome}: R$ %{{x:.2f}}<extra></extra>",
+                        )
                     )
                 fig.update_layout(barmode="stack")
                 fig.update_yaxes(showticklabels=False)
@@ -1214,7 +1391,9 @@ with aba_reg:
                         {
                             "Componente": [nome for nome, _, _ in componentes],
                             "R$/MWh": [num(v) for _, v, _ in componentes],
-                            "% do total": [num(100 * v / total, 1) for _, v, _ in componentes],
+                            "% do total": [
+                                num(100 * v / total, 1) for _, v, _ in componentes
+                            ],
                         }
                     )
                 )
@@ -1304,7 +1483,9 @@ with aba_fontes:
     st.caption(
         f"Coleta automática a cada {config.INTERVALO_COLETA_H} horas enquanto o painel está no ar."
     )
-    st.markdown("##### Resumo diário" if config.ESTATICO else "##### Alertas e resumo diário")
+    st.markdown(
+        "##### Resumo diário" if config.ESTATICO else "##### Alertas e resumo diário"
+    )
     destinos = alertas.destinos()
     estado_alertas = alertas.ler_estado()
     if config.ESTATICO:
@@ -1314,7 +1495,11 @@ with aba_fontes:
         st.write(
             f"Envio ligado para: {', '.join(destinos)}. Alertas novos saem ao fim de cada coleta; o resumo, uma vez "
             f"por dia a partir das {config.RESUMO_HORA}h. Último resumo enviado: "
-            + (f"{datetime.fromisoformat(ultimo_resumo):%d/%m/%Y %H:%M}." if ultimo_resumo else "nenhum ainda.")
+            + (
+                f"{datetime.fromisoformat(ultimo_resumo):%d/%m/%Y %H:%M}."
+                if ultimo_resumo
+                else "nenhum ainda."
+            )
         )
         for destino, erro in (estado_alertas.get("erros") or {}).items():
             st.error(f"Falha no envio por {destino}: {erro}")

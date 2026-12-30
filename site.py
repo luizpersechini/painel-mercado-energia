@@ -16,6 +16,7 @@ import re
 import runpy
 import sys
 import types
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -32,6 +33,8 @@ main{max-width:1240px;margin:0 auto;padding:20px 20px 48px}
 h1{font-size:28px;margin:8px 0 4px}
 h2,h3,h4{margin:22px 0 8px}
 h5{font-size:16px;margin:26px 0 8px}
+.col>h5{font-size:15.5px}
+.col>h5:first-child{margin-top:0}
 h6{font-size:14px;margin:20px 0 6px;color:var(--tinta)}
 p{margin:6px 0}
 a{color:#0369a1}
@@ -40,6 +43,7 @@ hr{border:0;border-top:1px solid var(--linha);margin:28px 0}
 .escolha{display:inline-block;font-size:13px;color:var(--suave);background:#fff;border:1px solid var(--linha);border-radius:6px;padding:3px 10px;margin:4px 0}
 .escolha b{color:var(--tinta);font-weight:600}
 .linha{display:grid;gap:14px 18px;align-items:start;margin:10px 0}
+.linha:has(>.col>.metrica){align-items:stretch}
 .col{min-width:0}
 .fig{width:100%}
 .metrica{background:#fff;border:1px solid var(--linha);border-radius:8px;padding:10px 14px;height:100%}
@@ -62,13 +66,26 @@ tr:last-child td{border-bottom:0}
 details{background:#fff;border:1px solid var(--linha);border-radius:8px;padding:8px 14px;margin:10px 0}
 summary{cursor:pointer;font-weight:600;font-size:14px}
 pre{white-space:pre-wrap;background:#fff;border:1px solid var(--linha);border-radius:8px;padding:10px 14px;font-size:13px}
-.nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--linha);margin:14px 0 18px;position:sticky;top:0;background:var(--fundo);z-index:5;padding-top:6px}
-.nav button{font:inherit;border:0;background:none;padding:8px 12px;cursor:pointer;color:var(--suave);border-bottom:2px solid transparent}
-.nav button.ativa{color:var(--destaque);border-bottom-color:var(--destaque);font-weight:600}
-.abas>section{display:none}
+.nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--linha);margin:12px 0 0;position:sticky;top:0;background:var(--fundo);z-index:6;padding:8px 2px}
+.nav::-webkit-scrollbar,.indice::-webkit-scrollbar{display:none}
+.nav button{flex:none;font:inherit;font-size:14.5px;font-weight:600;line-height:1.3;border:1px solid var(--linha);background:#fff;color:#374151;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.nav button:hover{background:#fff7ed;border-color:#fdba74;color:var(--destaque)}
+.nav button.ativa{background:var(--destaque);border-color:var(--destaque);color:#fff}
+.nav button:focus-visible,.indice button:focus-visible{outline:2px solid #0369a1;outline-offset:1px}
+.nav.mais::after,.indice.mais::after{content:"";position:sticky;right:-2px;flex:none;width:40px;margin-left:-40px;align-self:stretch;background:linear-gradient(90deg,transparent,var(--fundo));pointer-events:none}
+.indice{display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;position:sticky;top:var(--nav-h,55px);z-index:5;background:var(--fundo);padding:6px 2px;border-bottom:1px solid var(--linha)}
+.indice span{flex:none;font-size:11.5px;color:var(--suave);margin-right:6px;text-transform:uppercase;letter-spacing:.05em}
+.indice button{flex:none;font:inherit;font-size:13px;color:#4b5563;background:none;border:0;border-radius:999px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.indice button:hover{background:#eef2f6;color:var(--tinta)}
+.indice button.atual{background:#ffedd5;color:#9a3412}
+.abas>section{display:none;padding-top:4px}
 .abas>section.ativa{display:block}
+.abas>section>h5{font-size:17px;margin:30px 0 10px;padding-top:22px;border-top:1px solid var(--linha)}
+.abas>section>.linha:has(>.col>h5){margin-top:30px;padding-top:22px;border-top:1px solid var(--linha)}
+.abas>section>:is(h5,.linha):first-child,.abas>section>.indice+:is(h5,.linha),.abas>section>.escolha:first-child+:is(h5,.linha),.abas>section>.indice+.escolha+:is(h5,.linha){margin-top:14px;padding-top:0;border-top:0}
+.abas>section>hr{display:none}
 footer{margin-top:36px;color:var(--suave);font-size:12.5px;border-top:1px solid var(--linha);padding-top:12px}
-@media (max-width:820px){.linha{grid-template-columns:minmax(0,1fr)!important}.linha:has(>.col>.metrica){grid-template-columns:repeat(2,minmax(0,1fr))!important}main{padding:12px}h1{font-size:22px}}
+@media (max-width:820px){.linha{grid-template-columns:minmax(0,1fr)!important}.linha:has(>.col>.metrica){grid-template-columns:repeat(2,minmax(0,1fr))!important}.linha:has(>.col>.metrica)>.col:last-child:nth-child(odd){grid-column:1/-1}.linha>.col+.col>h5:first-child{margin-top:14px}main{padding:12px}h1{font-size:22px}.nav,.indice{margin-inline:-12px;padding-inline:12px}.nav button{padding:11px 14px}.indice button{padding:7px 10px}}
 """
 
 JS = """
@@ -81,15 +98,120 @@ function desenhar(raiz) {
     Plotly.newPlot(el, f.data, f.layout, {displayModeBar: false, responsive: true, locale: 'pt-BR'});
   });
 }
+const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+const principal = document.querySelector('main > .abas');
+const barra = principal && principal.querySelector(':scope > .nav');
+const indices = new Map();
+let pendente = false;
+
+// Mostra o esmaecido da borda direita enquanto houver itens escondidos na faixa.
+function sobra(faixa) {
+  const ver = () => faixa.classList.toggle('mais', faixa.scrollWidth - faixa.clientWidth - faixa.scrollLeft > 4);
+  faixa.addEventListener('scroll', ver, {passive: true});
+  addEventListener('resize', ver);
+  ver();
+  return ver;
+}
+function centrar(faixa, item, modo) {
+  faixa.scrollTo({left: item.offsetLeft - (faixa.clientWidth - item.offsetWidth) / 2, behavior: modo});
+}
+function ativar(abas, botao, opcoes = {}) {
+  abas.querySelectorAll(':scope > .nav > button, :scope > section').forEach(x => {
+    const ligada = x.dataset.aba === botao.dataset.aba;
+    x.classList.toggle('ativa', ligada);
+    if (x.tagName === 'BUTTON') { x.setAttribute('aria-selected', ligada); x.tabIndex = ligada ? 0 : -1; }
+  });
+  centrar(botao.parentElement, botao, opcoes.inicial ? 'auto' : calmo);
+  if (abas === principal && !opcoes.inicial) {
+    if (opcoes.endereco !== false) history.replaceState(null, '', '#' + botao.dataset.slug);
+    const topo = abas.getBoundingClientRect().top + scrollY;
+    if (scrollY > topo) scrollTo({top: topo});
+  }
+  desenhar(abas);
+  marcar();
+}
+function rotulo(titulo) {
+  let r = titulo.split(/, | [(]/)[0].trim();
+  const corte = r.indexOf(': ');
+  if (r.length > 34 && corte >= 12) r = r.slice(0, corte);
+  return r.length > 40 ? r.slice(0, r.lastIndexOf(' ', 39)) + '…' : r;
+}
+// Destaca no índice a seção que está no topo da tela.
+function marcar() {
+  pendente = false;
+  const secao = principal && principal.querySelector(':scope > section.ativa');
+  const dados = secao && indices.get(secao);
+  if (!dados) return;
+  dados.ver();
+  const limite = barra.offsetHeight + dados.indice.offsetHeight + 28;
+  const topos = dados.pares.map(([h]) => h.getBoundingClientRect().top);
+  const passados = topos.filter(t => t <= limite);
+  const noFim = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const ref = noFim ? topos[topos.length - 1] : passados.length ? Math.max(...passados) : null;
+  let primeiro = null;
+  dados.pares.forEach(([, b], i) => {
+    const atual = ref !== null && Math.abs(topos[i] - ref) < 4;
+    b.classList.toggle('atual', atual);
+    if (atual) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    if (atual && !primeiro) primeiro = b;
+  });
+  if (primeiro !== dados.visto) {
+    dados.visto = primeiro;
+    if (primeiro) centrar(dados.indice, primeiro, 'auto');
+  }
+}
+function ajustar() {
+  if (barra) document.documentElement.style.setProperty('--nav-h', barra.offsetHeight + 'px');
+}
+function pelaUrl(inicial) {
+  let slug = location.hash.slice(1);
+  try { slug = decodeURIComponent(slug); } catch (erro) {}
+  const b = slug && principal && [...principal.querySelectorAll(':scope > .nav > button')].find(x => x.dataset.slug === slug);
+  if (b && !b.classList.contains('ativa')) ativar(principal, b, {inicial, endereco: false});
+}
+
 document.querySelectorAll('.abas').forEach(abas => {
-  const botoes = abas.querySelectorAll(':scope > nav button');
-  botoes.forEach(b => b.addEventListener('click', () => {
-    abas.querySelectorAll(':scope > nav button, :scope > section').forEach(x => x.classList.toggle('ativa', x.dataset.aba === b.dataset.aba));
-    desenhar(abas);
-  }));
+  const botoes = [...abas.querySelectorAll(':scope > .nav > button')];
+  const n = botoes.length;
+  botoes.forEach(b => b.addEventListener('click', () => ativar(abas, b)));
+  botoes[0].parentElement.addEventListener('keydown', e => {
+    const i = botoes.indexOf(document.activeElement);
+    const alvo = i < 0 ? null : {ArrowRight: botoes[(i + 1) % n], ArrowLeft: botoes[(i + n - 1) % n], Home: botoes[0], End: botoes[n - 1]}[e.key];
+    if (!alvo) return;
+    e.preventDefault();
+    alvo.focus({preventScroll: true});
+    ativar(abas, alvo);
+  });
+  sobra(botoes[0].parentElement);
 });
+// Índice das seções, nas abas com quatro ou mais.
+if (principal) principal.querySelectorAll(':scope > section').forEach(secao => {
+  const titulos = [...secao.querySelectorAll('h5')].filter(h => !h.closest('details'));
+  if (titulos.length < 4) return;
+  const indice = document.createElement('nav');
+  indice.className = 'indice';
+  indice.setAttribute('aria-label', 'Seções desta aba');
+  indice.innerHTML = '<span>Nesta aba</span>';
+  const pares = titulos.map(h => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = rotulo(h.textContent);
+    b.title = h.textContent;
+    b.addEventListener('click', () => scrollTo({top: h.getBoundingClientRect().top + scrollY - barra.offsetHeight - indice.offsetHeight - 12, behavior: calmo}));
+    indice.append(b);
+    return [h, b];
+  });
+  secao.prepend(indice);
+  indices.set(secao, {indice, pares, ver: sobra(indice), visto: null});
+});
+addEventListener('scroll', () => { if (!pendente) { pendente = true; requestAnimationFrame(marcar); } }, {passive: true});
+addEventListener('resize', () => { ajustar(); marcar(); });
+addEventListener('hashchange', () => pelaUrl(false));
 document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => desenhar(d)));
+ajustar();
+pelaUrl(true);
 desenhar(document);
+marcar();
 """
 
 
@@ -103,6 +225,14 @@ def _md(texto) -> str:
     )
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+
+
+def _slug(texto) -> str:
+    """Nome da aba no endereço da página: minúsculas, sem acento, com hífen."""
+    simples = (
+        unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
+    )
+    return re.sub(r"[^a-z0-9]+", "-", simples.lower()).strip("-")
 
 
 def _markdown(texto) -> str:
@@ -242,7 +372,9 @@ class Pagina:
             )
             seta = "" if delta_arrow == "off" else ("↓ " if negativo else "↑ ")
             numero = re.match(r"[-–+]?[\d.,]+", texto)
-            if numero and not re.search(r"[1-9]", numero.group(0)):  # variação nula: sem seta nem cor
+            if numero and not re.search(
+                r"[1-9]", numero.group(0)
+            ):  # variação nula: sem seta nem cor
                 classe, seta = "", ""
             extra = f'<div class="d {classe}">{seta}{html.escape(texto)}</div>'
         self._add(
@@ -264,22 +396,28 @@ class Pagina:
         linha.itens.extend(colunas)
         return colunas
 
-    def tabs(self, nomes):
+    def tabs(self, nomes, **_):
         bloco = self._add(Bloco(self, '<div class="abas">', "</div>"))
-        ativa = lambda i: " ativa" if i == 0 else ""
-        botoes = "".join(
-            f'<button class="{ativa(i).strip()}" data-aba="{i}">{html.escape(n)}</button>'
-            for i, n in enumerate(nomes)
-        )
-        bloco.itens.append(f'<nav class="nav">{botoes}</nav>')
-        abas = [
-            Bloco(
-                self,
-                f'<section class="{ativa(i).strip()}" data-aba="{i}">',
-                "</section>",
+        botoes, abas = [], []
+        for i, nome in enumerate(nomes):
+            slug = _slug(nome)
+            classe, marcada, foco = (
+                ("ativa", "true", 0) if i == 0 else ("", "false", -1)
             )
-            for i, _ in enumerate(nomes)
-        ]
+            botoes.append(
+                f'<button type="button" role="tab" id="aba-{slug}" aria-controls="painel-{slug}" aria-selected="{marcada}" '
+                f'tabindex="{foco}" class="{classe}" data-aba="{i}" data-slug="{slug}">{html.escape(nome)}</button>'
+            )
+            abas.append(
+                Bloco(
+                    self,
+                    f'<section role="tabpanel" id="painel-{slug}" aria-labelledby="aba-{slug}" class="{classe}" data-aba="{i}">',
+                    "</section>",
+                )
+            )
+        bloco.itens.append(
+            f'<div class="nav" role="tablist" aria-label="Partes do painel">{"".join(botoes)}</div>'
+        )
         bloco.itens.extend(abas)
         return abas
 
