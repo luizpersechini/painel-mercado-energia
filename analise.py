@@ -64,22 +64,31 @@ def precos() -> tuple[pd.DataFrame, pd.DataFrame, bool]:
     """
     pld = ler("pld")
     oficial = pld is not None and not pld.empty
+
+    def do_cmo(cmo: pd.DataFrame) -> pd.DataFrame:
+        h = cmo.assign(hora=cmo["instante"].dt.floor("h")).groupby(["sub", "hora"], as_index=False)["cmo"].mean()
+        anos = h["hora"].dt.year
+        piso = anos.map(lambda a: limites(a)[0])
+        teto = anos.map(lambda a: limites(a)[2])
+        h["preco"] = h["cmo"].clip(lower=piso, upper=teto)
+        h["no_piso"] = h["cmo"] <= piso
+        return h
+
     if oficial:
         horario = pld.rename(columns={"pld": "preco"})
         piso = horario["hora"].dt.year.map(lambda a: limites(a)[0])
         horario["no_piso"] = horario["preco"] <= piso + 0.005
+        horario["estimado"] = False
+        cmo = ler("cmo") if config.SEM_CCEE else None
+        if cmo is not None and not cmo.empty:
+            # Onde a coleta não alcança a CCEE o PLD chega com atraso: os dias que faltam, até hoje, vêm do CMO do ONS.
+            amanha = pd.Timestamp.now(tz="America/Sao_Paulo").tz_localize(None).normalize() + pd.Timedelta(days=1)
+            falta = cmo[(cmo["instante"] >= horario["hora"].max() + pd.Timedelta(hours=1)) & (cmo["instante"] < amanha)]
+            if not falta.empty:
+                extra = do_cmo(falta)[["sub", "hora", "preco", "no_piso"]].assign(estimado=True)
+                horario = pd.concat([horario, extra], ignore_index=True)
     else:
-        cmo = ler("cmo")
-        horario = (
-            cmo.assign(hora=cmo["instante"].dt.floor("h"))
-            .groupby(["sub", "hora"], as_index=False)["cmo"]
-            .mean()
-        )
-        anos = horario["hora"].dt.year
-        piso = anos.map(lambda a: limites(a)[0])
-        teto = anos.map(lambda a: limites(a)[2])
-        horario["preco"] = horario["cmo"].clip(lower=piso, upper=teto)
-        horario["no_piso"] = horario["cmo"] <= piso
+        horario = do_cmo(ler("cmo"))
     horario["dia"] = horario["hora"].dt.normalize()
     diario = horario.groupby(["sub", "dia"], as_index=False).agg(
         preco=("preco", "mean"), horas=("preco", "size"), no_piso=("no_piso", "mean")

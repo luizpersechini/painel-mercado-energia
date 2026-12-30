@@ -184,6 +184,11 @@ origem_preco = (
     if PLD_OFICIAL
     else "Preço mostrado: CMO semi-horário do ONS com piso e teto do PLD, porque o PLD oficial da CCEE não foi lido."
 )
+if PLD_OFICIAL and "estimado" in horario and horario["estimado"].any():
+    origem_preco = (
+        f"Preço mostrado: PLD oficial da CCEE até {horario.loc[~horario['estimado'], 'hora'].max():%d/%m/%Y}; "
+        "nos dias seguintes, CMO do ONS com piso e teto do PLD."
+    )
 st.caption(
     f"{origem_preco} Preços até {ultimo_dia:%d/%m/%Y}. Última coleta em {max(coletas):%d/%m/%Y %H:%M}."
     if coletas

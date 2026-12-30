@@ -21,6 +21,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.pagina.outputs.page_url }}
+    env:
+      PAINEL_SEM_CCEE: "1" # a CCEE recusa os servidores do GitHub; os dados dela vêm do pacote abaixo
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -34,6 +37,11 @@ jobs:
           path: dados
           key: dados-${{ github.run_id }}
           restore-keys: dados-
+      - name: Buscar os dados da CCEE enviados por publicar.sh
+        run: |
+          mkdir -p dados
+          gh release download dados-ccee --pattern ccee.tar.gz --output ccee.tar.gz --clobber
+          tar -xzf ccee.tar.gz -C dados
       - name: Coletar as fontes públicas
         run: python coleta.py
       - name: Conferir a coleta
@@ -44,7 +52,7 @@ jobs:
           erros = sorted(nome for nome, info in estado.items() if info["estado"] == "erro")
           print("fontes com erro:", erros or "nenhuma")
           # sem preço, ou com muitas fontes fora, fica no ar a versão anterior
-          sys.exit(1 if "pld" in erros or len(erros) > 6 else 0)
+          sys.exit(1 if "cmo" in erros or len(erros) > 6 else 0)
           PY
       - name: Gerar a página
         run: python site.py site

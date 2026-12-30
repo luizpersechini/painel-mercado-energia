@@ -81,6 +81,8 @@ NOAA_ONI = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 # Ramo de atividade destacado na comparação de consumo (nomes da CCEE). Premissa a confirmar.
 # Versão estática para a web (site.py): sem coleta em segundo plano e sem a posição da empresa, até liberar aqui.
 ESTATICO = os.environ.get("PAINEL_ESTATICO") == "1"
+# Coleta em servidor que a CCEE recusa (GitHub): as fontes da CCEE chegam prontas de outra máquina.
+SEM_CCEE = os.environ.get("PAINEL_SEM_CCEE") == "1"
 SITE_EMPRESA = False
 # Nome empresarial no cadastro de cargas da CCEE, para a aba CCEE mostrar a posição da empresa.
 # Fica no arquivo .env (PAINEL_EMPRESA_CCEE), fora do código.

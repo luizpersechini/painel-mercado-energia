@@ -1310,6 +1310,41 @@ def _ccee_agentes() -> dict:
 
 # ---------------------------------------------------------------- orquestração
 
+# A CCEE responde HTTP 403 aos servidores do GitHub. Lá (PAINEL_SEM_CCEE=1) estas fontes não são
+# coletadas: os arquivos chegam prontos de uma máquina com acesso, enviados por publicar.sh.
+FONTES_CCEE = {"pld", "encargos", "mve", "contraparte", "mre", "consumo_ramo", "pld_sombra", "ccee_mercado", "ccee_agentes"}
+ARQUIVOS_CCEE = ["pld", "encargos", "mve", "alavancagem", "desligamentos", "descumprimentos", "mre", "consumo_ramo", "pld_sombra",
+                 "comercializadoras", *_MERCADO]
+STATUS_CCEE = config.DADOS / "status_ccee.json"
+
+
+def empacotar_ccee(destino: str) -> None:
+    """Grava em `destino` (.tar.gz) os dados da CCEE desta máquina, para o site público.
+
+    As linhas da empresa indicada em PAINEL_EMPRESA_CCEE não entram: a posição dela fica só no painel interno.
+    """
+    import tarfile
+    import tempfile
+    from pathlib import Path
+
+    estado = {nome: info for nome, info in ler_status().items() if nome in FONTES_CCEE}
+    with tempfile.TemporaryDirectory() as pasta, tarfile.open(destino, "w:gz") as pacote:
+        resumo = Path(pasta) / STATUS_CCEE.name
+        resumo.write_text(json.dumps(estado, ensure_ascii=False, indent=1), encoding="utf-8")
+        pacote.add(resumo, arcname=resumo.name)
+        for nome in ARQUIVOS_CCEE:
+            dados = pd.read_parquet(config.DADOS / f"{nome}.parquet")
+            if config.EMPRESA_CCEE:
+                texto = dados.select_dtypes(include=["object", "string"])
+                da_empresa = pd.Series(False, index=dados.index)
+                for coluna in texto:
+                    da_empresa |= texto[coluna].astype(str).str.strip().str.upper() == config.EMPRESA_CCEE
+                dados = dados[~da_empresa]
+            arquivo = Path(pasta) / f"{nome}.parquet"
+            dados.to_parquet(arquivo, index=False)
+            pacote.add(arquivo, arcname=arquivo.name)
+
+
 FONTES = {
     **{nome: (lambda n=nome: _ons_anual(n)) for nome in ANUAIS},
     "cortes": _cortes,
@@ -1393,7 +1428,11 @@ def coletar(fontes: list[str] | None = None, log=print) -> dict:
     try:
         duckdb.connect().execute("INSTALL httpfs")
         status = {nome: info for nome, info in ler_status().items() if nome in FONTES}
+        if config.SEM_CCEE and STATUS_CCEE.exists():
+            status.update(json.loads(STATUS_CCEE.read_text(encoding="utf-8")))
         for nome in fontes or list(FONTES):
+            if config.SEM_CCEE and nome in FONTES_CCEE:
+                continue
             inicio = time.time()
             try:
                 resultado = {"estado": "ok", **FONTES[nome]()}
