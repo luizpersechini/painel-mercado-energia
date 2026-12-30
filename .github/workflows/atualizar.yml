@@ -1,0 +1,55 @@
+name: Atualizar painel
+
+on:
+  schedule:
+    - cron: "0 10 * * *" # todo dia às 7h de Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # Os dados coletados ficam guardados entre uma execução e outra; não entram no repositório.
+      - uses: actions/cache@v6
+        with:
+          path: dados
+          key: dados-${{ github.run_id }}
+          restore-keys: dados-
+      - name: Coletar as fontes públicas
+        run: python coleta.py
+      - name: Conferir a coleta
+        run: |
+          python - <<'PY'
+          import json, sys
+          estado = json.load(open("dados/status.json"))
+          erros = sorted(nome for nome, info in estado.items() if info["estado"] == "erro")
+          print("fontes com erro:", erros or "nenhuma")
+          # sem preço, ou com muitas fontes fora, fica no ar a versão anterior
+          sys.exit(1 if "pld" in erros or len(erros) > 6 else 0)
+          PY
+      - name: Gerar a página
+        run: python site.py site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pagina
+        uses: actions/deploy-pages@v5
