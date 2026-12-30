@@ -136,7 +136,8 @@ def grafico(
     )
     fig.update_yaxes(title=eixo_y, gridcolor="#EEF0F2", zeroline=False)
     fig.update_xaxes(showgrid=False)
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    idioma = {"locale": "pt-BR", "locales": {"pt-BR": {"dictionary": {}, "format": analise.FORMATO_PT}}}
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, **idioma})
 
 
 def tabela(df: pd.DataFrame, **kwargs) -> None:

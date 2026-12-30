@@ -22,6 +22,16 @@ MESES = [
     "nov",
     "dez",
 ]
+# Datas e números dos gráficos em português: formato de idioma do Plotly.
+FORMATO_PT = {
+    "days": ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"],
+    "shortDays": ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+    "months": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+    "shortMonths": MESES,
+    "date": "%d/%m/%Y",
+    "decimal": ",",
+    "thousands": ".",
+}
 
 
 # ---------------------------------------------------------------- leitura e formatação
